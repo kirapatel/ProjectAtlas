@@ -2,7 +2,7 @@
 
 ## Enterprise Design System Management Platform
 
-Project Atlas is a prototype of an enterprise design system management platform. It explores how organisations can centralise reusable UI components, manage design tokens, establish component governance workflows, monitor design-system activity, and make design-system knowledge easier to access through an AI assistant.
+Project Atlas is a working prototype of an enterprise design system management platform. It explores how organisations can centralise reusable UI components, manage design tokens, establish component governance workflows, monitor design-system activity, and make design-system knowledge easier to access through an AI assistant.
 
 The project includes a locally running React frontend and Django REST Framework backend, with a locally hosted language model powering the assistant.
 
@@ -32,12 +32,12 @@ Project Atlas explores a centralised platform to help design-system stakeholders
 | Module | Purpose |
 |---|---|
 | Dashboard | Overview of design-system information and activity. |
-| Component catalogue | Browse and search reusable UI components. |
-| Component details | View component metadata, versions, usage guidelines, code examples, and accessibility guidance. |
-| Design tokens | Explore token records across colours, typography, spacing, radius, and shadows. |
+| Component Catalogue | Browse and search reusable UI components. |
+| Component Details | View component metadata, versions, usage guidelines, code examples, and accessibility guidance. |
+| Design Tokens | Explore token records across colors, typography, spacing, radius, and shadows. |
 | Documentation | Present design-system documentation and guidance. |
 | Governance | Demonstrate component review and status-management workflows. |
-| Analytics | Display prototype-level component status summaries and metrics. |
+| Analytics | Display prototype-level component status summaries and calculated metrics. |
 | Atlas AI | Ask questions about available components and design tokens using a locally hosted language model. |
 
 Some interface areas use illustrative sample content. Not every displayed item or metric is backed by a live backend record.
@@ -45,44 +45,45 @@ Some interface areas use illustrative sample content. Not every displayed item o
 ## 3. Technology Architecture
 
 ```text
-                 PROJECT ATLAS
-                       |
-          +------------+------------+
-          |                         |
-       FRONTEND                  BACKEND
-   React + TypeScript        Python + Django
-       + Vite                REST Framework
-          |                         |
-          |                    SQLite Database
-          |                         |
-          +------ REST API ---------+
-                                    |
-                              Atlas AI Endpoint
-                                    |
-                              Ollama Service
-                                    |
-                                Qwen3 1.7B
+                  PROJECT ATLAS
+                        |
+           +------------+------------+
+           |                         |
+        FRONTEND                  BACKEND
+    React + TypeScript        Python + Django
+        + Vite                REST Framework
+           |                         |
+           |                    SQLite Database
+           |                         |
+           +------ REST API ---------+
+                                     |
+                               Atlas AI Endpoint
+                                     |
+                               Ollama Service
+                                     |
+                                 Qwen3 1.7B
 ```
 
 ### Frontend
 
 - React 19
 - TypeScript
-- Vite
+- Vite 8
 - Tailwind CSS 4
 
 ### Backend
 
-- Python
-- Django
+- Python 3.12–3.15
+- Django 6.1.4
 - Django REST Framework
 - django-filter
 - SQLite
 
 ### AI Integration
 
-- Ollama
-- Qwen3 1.7B
+- Ollama local service
+- Qwen3 1.7B language model
+- Python Ollama client library
 
 ## 4. Backend Data Model
 
@@ -102,6 +103,15 @@ Stores component information including:
 - Accessibility guidelines
 - Creation and update timestamps
 
+The supported component categories are:
+
+- Buttons
+- Forms
+- Navigation
+- Cards
+- Modals
+- Other
+
 The backend defines these component statuses:
 
 - Draft
@@ -119,7 +129,13 @@ Stores design-token information including:
 - Description
 - Creation and update timestamps
 
-The supported token categories are Colours, Typography, Spacing, Radius, and Shadows.
+The supported token categories are:
+
+- Colors
+- Typography
+- Spacing
+- Radius
+- Shadows
 
 ## 5. API Overview
 
@@ -129,79 +145,172 @@ The Django REST Framework backend exposes the following routes:
 |---|---|
 | `/api/components/` | List and create component records, subject to permissions. |
 | `/api/components/{id}/` | Retrieve, update, or delete an individual component, subject to permissions. |
-| `/api/design-tokens/` | List and manage design-token records, subject to permissions. |
+| `/api/design-tokens/` | List and create design-token records, subject to permissions. |
 | `/api/design-tokens/{id}/` | Retrieve, update, or delete an individual design token, subject to permissions. |
 | `/api/assistant/` | Submit a question to the Atlas AI assistant. |
 | `/api/csrf/` | Initialise a CSRF cookie for frontend requests. |
 
-The component API supports filtering by category and status, searching across selected fields, and ordering results. The design-token API supports category filtering, searching, and ordering.
+### Component API
 
-### Permissions
+The component API supports:
 
-The backend uses Django REST Framework permissions.
+- Filtering by category and status
+- Searching by name, description, and owner
+- Ordering by name, creation timestamp, and update timestamp
 
-- Read operations are available according to the configured API permission rules.
+### Design Token API
+
+The design-token API supports:
+
+- Filtering by category
+- Searching by name, value, and description
+- Ordering by name and creation timestamp
+
+The backend uses page-number pagination with a configured page size of 10.
+
+### Permissions and Authentication
+
+The backend uses Django REST Framework permissions and authentication.
+
+- Component and design-token read requests do not require authentication.
+- Unauthenticated users can retrieve published components.
+- Authenticated superusers and members of the `Design System Admin` group can access all component records.
+- Design-token records are readable without authentication.
 - Write operations for components and design tokens are restricted to authenticated superusers or members of the `Design System Admin` group.
-- The assistant endpoint requires authentication.
+- The Atlas AI assistant endpoint requires authentication.
+
+Session Authentication and Basic Authentication are configured in the backend. The frontend uses session cookies and CSRF tokens for authenticated requests.
 
 ## 6. Atlas AI Assistant
 
 Atlas AI connects the platform to a locally hosted Ollama language model.
 
-The current implementation:
+### How It Works
 
 1. Receives a question from the frontend.
-2. Extracts keywords from the question.
-3. Searches published component records and design-token records for relevant information.
-4. Supplies the retrieved records as context to the language model.
-5. Returns the generated answer and associated source information.
+2. Extracts searchable keywords from the question after excluding a predefined list of common stop words.
+3. Searches published component records and design-token records using case-insensitive keyword matching.
+4. Retrieves up to five component records and five design-token records from the searches.
+5. Supplies the retrieved records and the user's question to the language model.
+6. Returns the question, generated answer, and retrieved source records in the API response.
+
+Component retrieval searches:
+
+- Names
+- Descriptions
+- Usage guidelines
+- Code examples
+- Accessibility guidelines
+
+Design-token retrieval searches:
+
+- Names
+- Categories
+- Values
+- Descriptions
+
+The retrieval process uses basic OR-based keyword matching and does not rank results by relevance.
+
+Questions that produce no searchable keywords may return the first five available published component records and the first five available design-token records rather than keyword-matched results.
+
+The language model is instructed to answer using only the supplied design-system information and to state when the requested information is unavailable. This is a prompt instruction, not a guarantee that every generated response will strictly follow it.
+
+Each question is processed independently. Previous conversation turns are not included in subsequent requests, so the current implementation does not provide conversational memory.
 
 The current retrieval implementation is keyword-based. It does not use vector embeddings or a vector database and should not be described as a production-grade RAG system.
 
-The assistant depends on the local Ollama service and the configured Qwen3 1.7B model.
+The assistant depends on the local Ollama service and the configured `qwen3:1.7b` model. The backend communicates with Ollama through the Python `ollama` client library.
 
 ## 7. Run Locally
 
 ### Prerequisites
 
-- Python
-- Node.js and npm
+- Python 3.12–3.15
+- Node.js 20.19+ or 22.12+, and npm
 - Ollama, if using the AI assistant
+
+Django 6.1.4 supports the stated Python range. The complete pinned dependency set has not been independently tested across every Python version and platform.
 
 ### Backend Setup
 
-From the `backend` directory:
+Open a terminal in the project directory and navigate to the backend:
+
+```powershell
+cd backend
+```
+
+Create and activate a virtual environment:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
+
+Install the backend dependencies:
+
+```powershell
 pip install -r requirements.txt
+```
+
+Apply database migrations:
+
+```powershell
 python manage.py migrate
+```
+
+Create an administrator account:
+
+```powershell
+python manage.py createsuperuser
+```
+
+Follow the prompts to set up the administrator username, email address, and password.
+
+Start the Django development server:
+
+```powershell
 python manage.py runserver
 ```
 
-Backend address:
+**Backend address:** `http://127.0.0.1:8000`
 
-`http://127.0.0.1:8000`
+### Administrator Login
+
+The Atlas AI assistant and component and design-token write operations require authentication.
+
+After starting the backend:
+
+1. Open `http://127.0.0.1:8000/admin/` in your browser.
+2. Sign in using the administrator account created during backend setup.
+3. Keep the same browser session when opening the frontend.
+
+The frontend uses Django session cookies and CSRF tokens for authenticated requests. Use the `127.0.0.1` address for both the backend and frontend rather than mixing it with `localhost`.
 
 ### Frontend Setup
 
-Open a second terminal in the `frontend` directory:
+Open a second terminal in the project directory and navigate to the frontend:
+
+```powershell
+cd frontend
+```
+
+Install the dependencies:
 
 ```powershell
 npm ci
+```
+
+Start the Vite development server:
+
+```powershell
 npm run dev
 ```
 
-Frontend address:
-
-`http://127.0.0.1:8443`
-
-Use `127.0.0.1` for the frontend address with the current CSRF configuration.
+**Frontend address:** `http://127.0.0.1:8443`
 
 ### AI Model Setup
 
-Install and start Ollama, then download the configured model:
+Install Ollama and ensure its service is running. Download the configured model:
 
 ```powershell
 ollama pull qwen3:1.7b
@@ -218,6 +327,8 @@ ProjectAtlas/
 │   │   └── make/
 │   │       └── site.json
 │   ├── public/
+│   │   ├── .gitattributes
+│   │   └── favicon.png
 │   ├── src/
 │   │   ├── App.tsx
 │   │   ├── index.css
@@ -236,7 +347,8 @@ ProjectAtlas/
 │   │   ├── migrations/
 │   │   │   ├── 0001_initial.py
 │   │   │   ├── 0002_designtoken.py
-│   │   │   └── 0003_component_accessibility_guidelines_and_more.py
+│   │   │   ├── 0003_component_accessibility_guidelines_and_more.py
+│   │   │   └── __init__.py
 │   │   ├── __init__.py
 │   │   ├── admin.py
 │   │   ├── ai_test.py
@@ -262,24 +374,33 @@ ProjectAtlas/
 
 ## 9. Prototype Scope and Limitations
 
-Project Atlas demonstrates a working product concept and selected end-to-end workflows. It has not been prepared or validated for production deployment.
+Project Atlas is a working prototype intended to demonstrate design-system management concepts and selected technical workflows.
 
 Current limitations include:
 
-- The application is configured for local development.
-- SQLite is used as the local database.
-- The frontend API address is configured for the local backend.
-- Some dashboard figures, documentation content, activity information, and catalogue examples are illustrative or static.
-- Displayed analytics are prototype-level summaries, not verified organisational usage or adoption measurements.
-- The AI assistant uses basic keyword-based retrieval and a locally hosted language model.
-- Authentication and permissions use the configured Django mechanisms; a complete enterprise identity-management experience is not implemented.
-- Automated application test coverage is not yet implemented.
-- Production infrastructure, deployment automation, monitoring, scalability, security hardening, and operational support are outside the current prototype scope.
+- The application runs locally and is not deployed to production.
+- Dashboard headline figures, recent activity, notifications, profile information, and documentation entries include static illustrative content.
+- The component catalogue combines backend records with static fallback examples.
+- The frontend currently reads only the first page of component and design-token API results. Since the backend page size is 10, records on subsequent pages are not currently loaded into the frontend.
+- The frontend maps backend component statuses for display: `Published` appears as `Stable`, and `Pending Review` appears as `Review`. Some other displayed statuses, such as `Beta`, are used by static sample components and are not defined as backend component statuses.
+- Component detail views use backend descriptions, ownership, guidelines, code examples, and accessibility information when available. Static example content or generic fallback information is used when matching information is unavailable. Component previews are illustrative interface examples rather than rendered production components.
+- The Design Tokens interface displays database-backed color and spacing records, as well as other token categories when records are available. Its Typography showcase uses hard-coded visual examples; database-backed Typography records, if present, appear in the generic Other design tokens section.
+- Governance review rows are generated from components marked for review. Some review descriptions and date/status labels are illustrative placeholders. The Approve and Reject actions send status updates to the backend for records with database IDs. The review filter tabs are presentation controls and do not currently implement separate filtering workflows.
+- The Analytics module calculates component status summaries and category counts from the displayed component collection, which may include backend records from the first API page and static fallback examples.
+- The percentage labelled "Published adoption" represents the proportion of displayed components marked `Stable` relative to the total displayed component collection. It does not measure actual component reuse, adoption across products, or organisational usage.
+- The Analytics interface displays "Live data" and "this month" labels, but these are presentation labels rather than independently tracked live or monthly activity measurements.
+- These analytics are prototype-level calculations, not verified organisational usage or adoption measurements.
+- The AI assistant uses keyword-based retrieval rather than vector search or semantic retrieval.
+- The assistant does not maintain conversation history between questions.
+- The backend API address is hard-coded in the frontend as `http://127.0.0.1:8000`.
+- The backend currently uses SQLite.
+- Automated backend tests have not yet been implemented. The current backend `tests.py` file contains only the default placeholder, and the frontend package scripts do not define a test command.
+- The Django configuration includes development defaults, including `DEBUG=True` and a fallback development secret key. These settings must be replaced and reviewed before any deployment beyond a local environment.
 
-The local Django settings include development defaults. These must be reviewed and replaced before any deployment beyond a local environment.
+The prototype should not be interpreted as a production-ready enterprise platform.
 
 ## 10. Project Purpose
 
-Project Atlas explores the product and technical considerations involved in creating a centralised enterprise design-system management experience.
+Project Atlas demonstrates how an enterprise design system management platform can bring component management, design-token organisation, governance workflows, analytics, and AI-assisted design-system knowledge access into one interface.
 
-It brings together component management, design tokens, governance workflows, analytics, API integration, and locally integrated AI functionality in one working prototype.
+It serves as a practical exploration of product architecture, full-stack integration, API-driven workflows, and AI integration within an enterprise product context.
